@@ -1702,7 +1702,7 @@ export default class GitHub extends View {
     if (!s) return null;
     const color = { ok: t.ansi2, warn: t.blocked, error: t.ansi1, accent: t.accent, dim: t.dim }[s.tone] ?? t.dim;
     return div().id("hg-status").flex_none().text_size(11.5).text_color(color).child(wide ? `${s.mark} ${s.word}` : s.mark)
-      .tooltip(`GitHub: ${s.word}, from githubstatus.com`);
+      .tooltip(`GitHub: ${s.word}, from githubstatus.com`).accessibility_label(`GitHub status: ${s.word}`);
   }
 
   // Auto-pilot's bar, in place of the key hints while the mode is on: Start,
@@ -2011,7 +2011,8 @@ export default class GitHub extends View {
         // Auto-pilot, on GitHub's issues: on while its mode is.
         .when(!st && !help && this.autopilotOffered(), (el) => el.child(this.chip(t, "hg-autopilot", wide ? `☑ ${this.labelOf("autopilot")}` : "☑", ap,
           (_e, cx) => { if (!this.closeMenu(cx)) this.toggleAutopilot(cx); })
-          .tooltip(ap ? `Leave ${this.labelOf("autopilot")} (p)` : `${this.labelOf("autopilot")}: check issues, then Start runs one agent on them (p)`)))
+          .tooltip(ap ? `Leave ${this.labelOf("autopilot")} (p)` : `${this.labelOf("autopilot")}: check issues, then Start runs one agent on them (p)`)
+          .accessibility_label(`${this.labelOf("autopilot")}${ap ? " (on)" : ""}. Activate to toggle.`)))
         // Resolve and Review are the rows' own buttons (#51); a and the commands press the selected row's.
         .when(!help, (el) => el.child(this.iconButton(t, "hg-profiles", "gear", st ? "Back to the list" : "Settings", (_e, cx) => (st ? this.closeSettings(cx) : this.openSettings(cx)), Boolean(st))))
         // How often the lists refresh (#44): a click steps to the next interval, or manual.

@@ -735,6 +735,8 @@ test("main.js runs Auto-pilot on the checked issues, in the list's order, with t
   assert.match(key, /else if \(k === "p"\) this\.toggleAutopilot\(cx\);/);
   assert.match(main, /else if \(c === "autopilot"\)/);
   assert.match(main, /this\.chip\(t, "hg-autopilot", wide \? `☑ \$\{this\.labelOf\("autopilot"\)\}` : "☑", ap,/);
+  // Glyph-only in a narrow header, so named for a screen reader.
+  assert.match(main, /\.accessibility_label\(`\$\{this\.labelOf\("autopilot"\)\}\$\{ap \? " \(on\)" : ""\}\. Activate to toggle\.`\)/);
 });
 
 test("main.js shows GitHub's status for a github.com repo, read at most once a minute and never while checked", () => {
@@ -751,6 +753,8 @@ test("main.js shows GitHub's status for a github.com repo, read at most once a m
   assert.match(read, /try \{\s*const r = await fetch\(STATUS_URL\);\s*return r\.ok \? await r\.json\(\) : null;\s*\} catch \{\}/);
   // ? opens the key list from the profile menu too.
   assert.match(body("  menuKey(k, cx, m2 = {}) {"), /if \(k === "\?" \|\| \(k === "\/" && m2\.shift\)\) this\.help = "menu";/);
+  // Its mark is a glyph alone in a narrow header, so it's named for a screen reader.
+  assert.match(body("  statusMark(t, wide) {"), /\.accessibility_label\(`GitHub status: \$\{s\.word\}`\)/);
 });
 
 test("main.js keeps what it doesn't show of a profile when it saves one: args and the mcc profile", () => {
@@ -1023,9 +1027,24 @@ test("localCleanup: says which step failed with git's reason, never touches the 
 });
 
 test("askingHint: the key hints' line asks for the second press, naming the method and what becomes of the branch", () => {
-  assert.equal(F.askingHint({ kind: "merge", number: 4, mark: "#" }, "squash", "delete"), "Press Confirm merge #4 or y to merge it (squash, then delete its branch) · any other key or click cancels");
-  assert.equal(F.askingHint({ kind: "merge", number: 3, mark: "!" }, "the project's merge method", "keep"), "Press Confirm merge !3 or y to merge it (the project's merge method, keeping its branch) · any other key or click cancels");
-  assert.equal(F.askingHint({ kind: "close", number: 12 }, null, "delete"), "Press Confirm close #12 or y to close it · any other key or click cancels");
+  assert.equal(F.askingHint({ kind: "merge", number: 4, mark: "#" }, "squash", "delete"), "Merge #4 (squash, deletes branch)? y · else cancels");
+  assert.equal(F.askingHint({ kind: "merge", number: 3, mark: "!" }, "the project's merge method", "keep"), "Merge !3 (the project's merge method, keeps branch)? y · else cancels");
+  assert.equal(F.askingHint({ kind: "close", number: 12 }, null, "delete"), "Close #12? y · else cancels");
+});
+
+test("askingHint: at the app's default 368 px the cut line still says what becomes of the branch", async () => {
+  const { hintRoom } = await import("../mods/herdr-github/profiles.js");
+  const room = hintRoom(368);
+  // A squash, deleting, fits whole; for every method and mode the branch's fate is inside the room.
+  assert.ok(F.askingHint({ kind: "merge", number: 123, mark: "#" }, "squash", "delete").length <= room);
+  assert.ok(F.askingHint({ kind: "close", number: 1234 }, null, "delete").length <= room);
+  for (const method of [...Object.values(F.MERGE_NAMES), "the project's merge method"]) {
+    for (const [mode, fate] of [["delete", "deletes branch"], ["keep", "keeps branch"]]) {
+      const hint = F.askingHint({ kind: "merge", number: 12, mark: "#" }, method, mode);
+      assert.ok(hint.indexOf(fate) + fate.length <= room, `${hint} is cut before "${fate}" in ${room} characters`);
+      assert.ok(!hint.includes(mode === "keep" ? "deletes" : "keeps"), hint);
+    }
+  }
 });
 
 test("Auto-pilot: the checked issues in the list's order, the ones gone unchecked, and how notices and panes name them", () => {

@@ -489,11 +489,12 @@ export function mergedNotice([tone, text], steps = []) {
 // What the key hints' line says while a Merge or Close press asks: the first press
 // leaves the notice alone, so the row under the button doesn't move, and this line,
 // always there and as tall, asks instead. `method` is the forge's merge method in
-// words, `mode` the merge mode.
+// words, `mode` the merge mode. The line is one line, cut at the panel's edge, so what
+// becomes of the branch comes first and the whole fits hintRoom(368) for a squash.
 export function askingHint(confirm, method, mode) {
-  if (confirm?.kind === "close") return `Press Confirm close #${confirm.number} or y to close it · any other key or click cancels`;
-  const then = mode === "keep" ? "keeping its branch" : "then delete its branch";
-  return `Press Confirm merge ${confirm?.mark ?? "#"}${confirm?.number} or y to merge it (${method ?? "?"}, ${then}) · any other key or click cancels`;
+  if (confirm?.kind === "close") return `Close #${confirm.number}? y · else cancels`;
+  const branch = mode === "keep" ? "keeps branch" : "deletes branch";
+  return `Merge ${confirm?.mark ?? "#"}${confirm?.number} (${method ?? "?"}, ${branch})? y · else cancels`;
 }
 
 // ── Auto-pilot ────────────────────────────────────────────────────────
