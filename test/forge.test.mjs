@@ -618,6 +618,15 @@ test("main.js has no Resolve or Review button in its header, and a Merge chip on
   const row = body("  row(t, index, item, rowIcon, iconColor, meta, trailing) {");
   assert.match(row, /const merge = !ap && view === "prs" && this\.mergeable\(item\), close = !ap && view === "issues" && this\.closable\(item\);/);
   assert.match(row, /this\.layoutRow\(item, buttons, menu\)/);
+  // Merge or Close moves to a line of its own when its asking form won't fit beside the
+  // action, reckoned from the asking form so a press doesn't change the row's height;
+  // the row counts that line.
+  assert.match(row, /const asking = merge \? `Confirm merge \$\{this\.forge\?\.mark \?\? "#"\}\$\{item\.number\}` : close \? `Confirm close #\$\{item\.number\}` : null;/);
+  assert.match(row, /const split = Boolean\(action && asking\) && chipWidth\(`\$\{action\.label\} #\$\{action\.number\}`\) \+ 6 \+ chipWidth\(asking\) > \(this\.width \?\? 368\) - 50;/);
+  assert.match(row, /const buttons = split \? 2 : action \|\| merge \|\| close \? 1 : 0;/);
+  assert.match(row, /\.when\(!split, asks\)\)\)\s*\.when\(split, \(el\) => el\.child\(asks\(line\(\)\)\)\)/);
+  assert.match(main, /buttons \* \(GAP \+ ACT_H\)/);
+  assert.match(main, /const chipWidth = \(label\) => 18 \+ Math\.ceil\(label\.length \* 11\.5 \* 0\.58\);/);
   const chip = body("  rowChip(t, id, label, tip, armed, press) {");
   assert.match(chip, /div\(\)\.id\(id\)/);
   // Its press and click stop there, so the row doesn't open in the browser as well.
@@ -734,7 +743,10 @@ test("main.js runs Auto-pilot on the checked issues, in the list's order, with t
   assert.match(key, /else if \(ap && \(k === "space" \|\| k === "x"\)\) this\.toggleCheck\(this\.sel\.issues, cx\);/);
   assert.match(key, /else if \(k === "p"\) this\.toggleAutopilot\(cx\);/);
   assert.match(main, /else if \(c === "autopilot"\)/);
-  assert.match(main, /this\.chip\(t, "hg-autopilot", wide \? `☑ \$\{this\.labelOf\("autopilot"\)\}` : "☑", ap,/);
+  // From WIDE_W a long custom label is cut rather than squeezing out the title and the buttons after it.
+  assert.match(main, /this\.chip\(t, "hg-autopilot", wide \? div\(\)\.min_w\(0\)\.truncate\(\)\.child\(`☑ \$\{this\.labelOf\("autopilot"\)\}`\) : "☑", ap,/);
+  assert.match(main, /\.when\(wide, \(el\) => el\.flex_shrink\(1\)\.min_w\(0\)\.max_w\(AUTOPILOT_MAX_W\)\)/);
+  assert.match(main, /const AUTOPILOT_MAX_W = 120;/);
   // Glyph-only in a narrow header, so named for a screen reader.
   assert.match(main, /\.accessibility_label\(`\$\{this\.labelOf\("autopilot"\)\}\$\{ap \? " \(on\)" : ""\}\. Activate to toggle\.`\)/);
 });

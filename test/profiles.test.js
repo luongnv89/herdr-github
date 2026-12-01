@@ -718,6 +718,16 @@ test("custom models it can't use are skipped, and make the file read only", () =
   }
   // Null or missing is none.
   assert.deepEqual(hand(null), { store: { ...P.emptyStore() }, warnings: [], readOnly: false });
+  // Also built in: read, no warning, still writable.
+  assert.deepEqual(hand({ claude: ["opus", "mine"] }), { store: { ...P.emptyStore(), customModels: { claude: ["opus", "mine"] } }, warnings: [], readOnly: false });
+  // Like prompts, custom models are read from an older version's file too (edited by hand).
+  const v = (customModels, version) => P.parseStore(JSON.stringify({ version, profiles: [], assign: {}, customModels }));
+  assert.deepEqual(v({ pi: ["openai/x"] }, 1), { store: { ...P.emptyStore(), customModels: { pi: ["openai/x"] } }, warnings: [], readOnly: false });
+  // A newer version is read only, with its custom models still read.
+  const newer = v({ pi: ["openai/x"] }, 8);
+  assert.equal(newer.readOnly, true);
+  assert.match(newer.warnings[0], /^The profiles file is version 8, saved by a newer herdr-github/);
+  assert.deepEqual(newer.store.customModels, { pi: ["openai/x"] });
   // A skipped profile says so first, and once.
   const r = P.parseStore(JSON.stringify({ version: 3, profiles: ["x"], customModels: { nope: [] } }));
   assert.match(r.warnings[0], /Some profiles in the file can't be used/);

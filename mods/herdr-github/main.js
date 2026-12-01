@@ -67,6 +67,8 @@ const TICK_MS = 5000;
 const INTERVAL_MIN_W = 340;
 // From this width the header's ☑ names Auto-pilot, and GitHub's status says its word.
 const WIDE_W = 430;
+// The widest the header's ☑ grows there: the default "☑ Auto-pilot" fits whole.
+const AUTOPILOT_MAX_W = 120;
 // The harnesses Herdr has no agent kind for, run as their own command: whether their
 // program is there is checked first, so a missing one says so. OpenCode only with a model.
 const COMMANDS = { vibe: "vibe", devin: "devin", opencode: "opencode" };
@@ -101,6 +103,10 @@ function clamp(text, lines, width, size) {
   }
   return { text: out, lines: Math.max(1, Math.min(lines, Math.ceil(out.length / per))) };
 }
+
+// About how wide a row's button is: its padding and border, and its 11.5 px text at
+// about 0.58 of the text size per character, as clamp reckons.
+const chipWidth = (label) => 18 + Math.ceil(label.length * 11.5 * 0.58);
 
 const TITLE_LH = 18, BODY_LH = 16, META_H = 16, PAD = 7, GAP = 4, ACT_H = 24;
 // The profile menu: its title line, and a 24 px line per profile, 2 px apart, in a
@@ -1572,18 +1578,18 @@ export default class GitHub extends View {
       .when(this.fetched && !this.errors[view], (el) => el.child(div().px(5).rounded(4).bg(t.raised).text_size(10.5).text_color(t.muted).child(String(count))));
   }
 
-  // Title up to 2 lines, description up to 3, then the meta line, and the row's
-  // buttons on one line: on GitHub its Resolve or Review, a pull request's Merge
+  // Title up to 2 lines, description up to 3, then the meta line, and `buttons` lines
+  // of the row's buttons: on GitHub its Resolve or Review, a pull request's Merge
   // (on GitLab too) and an issue's Close (#51). 46 px of the panel's width go to its
   // border, the list's and row's padding, and the icon column. With the profile menu
   // open under its button, the row is that much taller.
-  layoutRow(item, buttons = false, menu = null) {
+  layoutRow(item, buttons = 0, menu = null) {
     const width = (this.width ?? 368) - 46;
     const title = clamp(item.title || "", 2, width, 13);
     const body = item.body ? clamp(item.body, 3, width, 11.5) : { text: "No description", lines: 1 };
     return {
       title, body,
-      height: PAD * 2 + title.lines * TITLE_LH + GAP + body.lines * BODY_LH + GAP + META_H + (buttons ? GAP + ACT_H : 0) + (menu ? GAP + menuHeight(menu.entries.length) : 0) + 2,
+      height: PAD * 2 + title.lines * TITLE_LH + GAP + body.lines * BODY_LH + GAP + META_H + buttons * (GAP + ACT_H) + (menu ? GAP + menuHeight(menu.entries.length) : 0) + 2,
     };
   }
 
@@ -1629,10 +1635,20 @@ export default class GitHub extends View {
     // In Auto-pilot mode an issue row is its checkbox: no Resolve or Close button.
     const action = ap ? null : this.actionAt(view, item);
     const merge = !ap && view === "prs" && this.mergeable(item), close = !ap && view === "issues" && this.closable(item);
-    const buttons = Boolean(action || merge || close);
+    // Merge or Close sits beside the row's action while its asking form, Confirm merge
+    // #N, fits there too, so the second press finds it where the first did; else on a
+    // line of its own, as the terminal panel's rows do. Reckoned from the asking form,
+    // not the button's current one, so a press doesn't change the row's height.
+    const asking = merge ? `Confirm merge ${this.forge?.mark ?? "#"}${item.number}` : close ? `Confirm close #${item.number}` : null;
+    const split = Boolean(action && asking) && chipWidth(`${action.label} #${action.number}`) + 6 + chipWidth(asking) > (this.width ?? 368) - 50;
+    const buttons = split ? 2 : action || merge || close ? 1 : 0;
     const menu = action && this.menu?.anchor === "row" && !this.menu.autopilot && this.menu.view === view && this.menu.number === item.number ? this.menu : null;
     const { title, body, height } = this.layoutRow(item, buttons, menu), on = index === this.sel[view];
     const checked = ap && this.autopilot.checked.has(item.number);
+    const line = () => h_flex().h(ACT_H).pl(20).gap(6).items_center().overflow_hidden();
+    const asks = (el) => el
+      .when(merge, (el) => el.child(this.mergeChip(t, item.number)))
+      .when(close, (el) => el.child(this.closeChip(t, item.number)));
     return v_flex().id(`${view}-${item.number}`).h(height).flex_none().px(8).py(PAD).gap(GAP).rounded(7).cursor_pointer()
       .when(on, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => {
@@ -1651,13 +1667,13 @@ export default class GitHub extends View {
       .child(h_flex().h(META_H).pl(20).gap(6).items_center().text_size(11).text_color(t.dim)
         .child(div().flex_1().min_w(0).truncate().child(meta))
         .children(trailing))
-      // The row's own buttons act on this row. The line is cut, never wrapped: the
-      // row's height counts one line of buttons.
-      .when(buttons, (el) => el.child(h_flex().h(ACT_H).pl(20).gap(6).items_center().overflow_hidden()
+      // The row's own buttons act on this row. A line is cut, never wrapped: the row's
+      // height counts its lines of buttons.
+      .when(buttons > 0, (el) => el.child(line()
         .when(Boolean(action), (el) => el.child(this.rowChip(t, `hg-${view}-act-${item.number}`, `${action.label} #${action.number}`, this.actTip(action), false,
           (cx) => this.act(cx, view, index, "row"))))
-        .when(merge, (el) => el.child(this.mergeChip(t, item.number)))
-        .when(close, (el) => el.child(this.closeChip(t, item.number)))))
+        .when(!split, asks)))
+      .when(split, (el) => el.child(asks(line())))
       // Its profile menu, under its button.
       .when(Boolean(menu), (el) => el.child(div().pl(20).flex_none().child(this.menuList(t))));
   }
@@ -2009,8 +2025,10 @@ export default class GitHub extends View {
         .when(this.loading && !st && !help, (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(Boolean(help), (el) => el.child(this.chip(t, "hg-help-close", "✕", false, (_e, cx) => { this.help = null; this.handle.focus(); cx.notify(); }).tooltip("Close the key list")))
         // Auto-pilot, on GitHub's issues: on while its mode is.
-        .when(!st && !help && this.autopilotOffered(), (el) => el.child(this.chip(t, "hg-autopilot", wide ? `☑ ${this.labelOf("autopilot")}` : "☑", ap,
+        // A long custom label is cut, with "…", rather than squeezing out the title and the buttons after it.
+        .when(!st && !help && this.autopilotOffered(), (el) => el.child(this.chip(t, "hg-autopilot", wide ? div().min_w(0).truncate().child(`☑ ${this.labelOf("autopilot")}`) : "☑", ap,
           (_e, cx) => { if (!this.closeMenu(cx)) this.toggleAutopilot(cx); })
+          .when(wide, (el) => el.flex_shrink(1).min_w(0).max_w(AUTOPILOT_MAX_W))
           .tooltip(ap ? `Leave ${this.labelOf("autopilot")} (p)` : `${this.labelOf("autopilot")}: check issues, then Start runs one agent on them (p)`)
           .accessibility_label(`${this.labelOf("autopilot")}${ap ? " (on)" : ""}. Activate to toggle.`)))
         // Resolve and Review are the rows' own buttons (#51); a and the commands press the selected row's.
