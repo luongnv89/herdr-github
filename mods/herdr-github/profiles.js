@@ -848,7 +848,7 @@ export function hintRoom(width) {
 }
 
 // The plugin's version (#49), as herdr-plugin.toml gives it: a release changes both.
-export const PLUGIN_VERSION = "0.6.0";
+export const PLUGIN_VERSION = "0.7.0";
 
 // What `git rev-parse` is asked in the plugin's folder for the commit it was built
 // from (#49): the folder's path in the repo, the commit, and the manifest at the

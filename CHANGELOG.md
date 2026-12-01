@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-01)
 
 Most of what follows comes from the GitHub panel in [rex-extensions](https://github.com/luongnv89/rex-extensions), the Rex port of this panel, brought back here, in the terminal and in the Herdr app unless an entry says otherwise: Auto-pilot, the Close button, Merge on GitLab, the merge mode and the tidy-up after a merge, Settings' tabs, button labels, launch arguments, the Devin harness, OpenCode models, profile tests, the import from mcc, a key for every button and the key list, the header's labelled buttons and GitHub's status. Links written rex-extensions#N point at that repo's issues; a plain #N is this repo's.
 
@@ -68,6 +68,8 @@ Most of what follows comes from the GitHub panel in [rex-extensions](https://git
 
 - The terminal panel finds mcc off a thin `PATH`: Resolve, Review, **Test** and the import look for `mcc` at `$MCC_BIN` when that is the full path of an executable file, else on the `PATH` herdr's server starts the panel with, else in `~/.local/bin`, `~/.cargo/bin`, `/opt/homebrew/bin` and `/usr/local/bin`, where mcc's installers put it.
 
+
+## Unreleased
 ## 0.6.0 (2026-11-12)
 
 ### Added
