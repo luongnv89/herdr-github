@@ -187,7 +187,7 @@ test("pickNewTerminal: the one new terminal labelled with the tab, on its machin
   assert.equal(F.pickNewTerminal(before, [...old, { address: "t3" }], "tab1"), null);
 });
 
-test("unpickedNotice: no new terminal means the pane didn't open, never that the agent started (#31)", () => {
+test("unpickedNotice: no new terminal means the pane didn't open, never that the agent started", () => {
   const t = (address, tab) => ({ address, labels: { "herdr.space": "s1", "herdr.tab": tab } });
   const before = ["t1", "t2"];
   const old = [t("t1", "tab1"), t("t2", "tab1")];
@@ -205,7 +205,7 @@ test("unpickedNotice: no new terminal means the pane didn't open, never that the
   assert.equal(F.unpickedNotice("OpenCode", prompt, before, [...old, { address: "t3" }]), many);
 });
 
-test("main.js says the pane didn't open through unpickedNotice when it finds no terminal (#31)", () => {
+test("main.js says the pane didn't open through unpickedNotice when it finds no terminal", () => {
   const main = readFileSync(new URL("../mods/herdr-github/main.js", import.meta.url), "utf8");
   assert.match(main, /if \(!terminal\) return say\("error", unpickedNotice\(who, text, before, terminals\(\)\)\);/);
   assert.doesNotMatch(main, /return say\("error", `Started \$\{who\} in a new pane, but can't tell/);
@@ -480,9 +480,10 @@ test("main.js keeps the interval, and t, the header's interval button and the in
   assert.match(main, /this\.chip\(t, "hg-interval", this\.every === "manual" \? "Manual" : this\.every, false,\s*\(_e, cx\) => \{ if \(!this\.closeMenu\(cx\)\) this\.cycleRefresh\(cx\); \}\)/);
   // Named for a screen reader, and left out of a narrow header, where t still works.
   assert.match(main, /\.accessibility_label\(`Refresh interval: \$\{this\.every\}\. Activate to change it\.`\)/);
-  assert.match(main, /\.when\(!st && \(this\.width \?\? 368\) >= INTERVAL_MIN_W, \(el\) => el\.child\(this\.chip\(t, "hg-interval"/);
+  assert.match(main, /\.when\(!st && !help && width >= INTERVAL_MIN_W, \(el\) => el\.child\(this\.chip\(t, "hg-interval"/);
+  assert.match(main, /const width = this\.width \?\? 368, wide = width >= WIDE_W;/);
   // Its key hints show the interval at any width, in room reckoned from the panel's (#47).
-  assert.match(main, /: !st \? keyHints\(\{ action: action\?\.key \?\? null, every: this\.every, close: "esc close", room: hintRoom\(this\.width \?\? 368\) \}\)/);
+  assert.match(main, /: !st \? listHints\(\{[^\n]*every: this\.every, room: hintRoom\(width\) \}\)/);
   // The refresh button still presses, in manual too.
   assert.match(main, /"Refresh", \(_e, cx\) => this\.refresh\(cx, false, true\)\)/);
 });
@@ -566,7 +567,7 @@ test("mergeGuard: a refresh that began before a merge finished doesn't list it a
 });
 
 test("readRepo: the repo's merge methods and each pull request's head commit come through", async () => {
-  assert.match(F.FORGES.github.repoArgs.join(" "), /--json nameWithOwner,url,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed$/);
+  assert.match(F.FORGES.github.repoArgs.join(" "), /--json nameWithOwner,url,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,deleteBranchOnMerge,defaultBranchRef$/);
   assert.ok(F.FORGES.github.prArgs.at(-1).split(",").includes("headRefOid"));
   const head = "f".repeat(40);
   const { exec } = fakeExec({
@@ -575,12 +576,13 @@ test("readRepo: the repo's merge methods and each pull request's head commit com
     "gh pr": { stdout: JSON.stringify([{ number: 4, title: "t", headRefName: "b", headRefOid: head, url: "u" }]) },
   });
   const found = await F.readRepo({ cwd: "/r", exec, forges: new Map(), current: () => true });
-  assert.deepEqual(found.repo, { name: "o/p", url: "https://github.com/o/p", merges: { squash: false, merge: false, rebase: true } });
+  assert.deepEqual(found.repo, { name: "o/p", url: "https://github.com/o/p", merges: { squash: false, merge: false, rebase: true }, autoDelete: false, defaultBranch: null });
   assert.equal(found.prs[0].head, head);
   assert.equal(F.mergeStrategy(found.repo), "rebase");
   assert.deepEqual(F.mergeArgs(found.prs[0].number, F.mergeStrategy(found.repo), found.prs[0].head), ["pr", "merge", "4", "--rebase", "--match-head-commit", head]);
-  // GitLab's repo has none: no Merge button there.
+  // GitLab's repo names none: glab merges by the project's own method.
   assert.equal(F.mergeStrategy(F.FORGES.gitlab.repo({ path_with_namespace: "g/p", web_url: "u" })), null);
+  assert.equal(F.FORGES.gitlab.mergeMethod(), "the project's merge method");
 });
 
 test("panel.js's copy of the merge rules is forge.js's", () => {
@@ -606,19 +608,26 @@ test("main.js has no Resolve or Review button in its header, and a Merge chip on
   assert.doesNotMatch(main, /this\.act\(cx, view, this\.sel\[view\], "header"\)/);
   assert.match(main, /else if \(k === "a"\) this\.act\(cx, this\.view, this\.sel\[this\.view\], "header"\);/);
   assert.match(main, /else if \(c === "resolve" \|\| c === "review" \|\| c === "act"\) \{ this\.handle\.focus\(\); this\.act\(cx, this\.view, this\.sel\[this\.view\], "header"\); \}/);
-  // The rows' own Review and Resolve buttons, and beside a pull request's, its Merge chip.
-  assert.match(main, /div\(\)\.id\(`hg-\$\{view\}-act-\$\{item\.number\}`\)/);
-  assert.match(main, /\.when\(view === "prs", \(el\) => el\.child\(this\.mergeChip\(t, item\.number\)\)\)/);
-  const fn = main.slice(main.indexOf("  mergeChip(t, number) {"));
-  const chip = fn.slice(0, fn.indexOf("\n  }\n"));
-  assert.match(chip, /div\(\)\.id\(`hg-prs-merge-\$\{number\}`\)/);
+  // The rows' own Review and Resolve buttons, and beside a pull request's, its Merge
+  // chip, on GitLab too; beside an issue's, its Close chip.
+  const body = (head) => { const fn = main.slice(main.indexOf(head)); return fn.slice(0, fn.indexOf("\n  }\n")); };
+  assert.match(main, /this\.rowChip\(t, `hg-\$\{view\}-act-\$\{item\.number\}`/);
+  assert.match(main, /\.when\(merge, \(el\) => el\.child\(this\.mergeChip\(t, item\.number\)\)\)/);
+  assert.match(main, /\.when\(close, \(el\) => el\.child\(this\.closeChip\(t, item\.number\)\)\)/);
+  // Each row's buttons: none in Auto-pilot mode, where an issue row is its checkbox.
+  const row = body("  row(t, index, item, rowIcon, iconColor, meta, trailing) {");
+  assert.match(row, /const merge = !ap && view === "prs" && this\.mergeable\(item\), close = !ap && view === "issues" && this\.closable\(item\);/);
+  assert.match(row, /this\.layoutRow\(item, buttons, menu\)/);
+  const chip = body("  rowChip(t, id, label, tip, armed, press) {");
+  assert.match(chip, /div\(\)\.id\(id\)/);
   // Its press and click stop there, so the row doesn't open in the browser as well.
   assert.match(chip, /\.on_mouse_down\("left", \(_e, cx\) => cx\.stop_propagation\(\)\)/);
-  assert.match(chip, /\.on_click\(\(_e, cx\) => \{ cx\.stop_propagation\(\); this\.handle\.focus\(\); if \(!this\.closeMenu\(cx\)\) this\.pressMerge\(cx, number\); \}\)/);
-  assert.match(chip, /armed \? `Confirm merge #\$\{number\}` : `Merge #\$\{number\}`/);
+  assert.match(chip, /\.on_click\(\(_e, cx\) => \{ cx\.stop_propagation\(\); this\.handle\.focus\(\); if \(!this\.closeMenu\(cx\)\) press\(cx\); \}\)/);
+  assert.match(body("  mergeChip(t, number) {"), /this\.rowChip\(t, `hg-prs-merge-\$\{number\}`, merging \? `Merging \$\{ref\}…` : armed \? `Confirm merge \$\{ref\}` : `Merge \$\{ref\}`, tip, armed, \(cx\) => this\.pressMerge\(cx, number\)\)/);
+  assert.match(body("  closeChip(t, number) {"), /this\.rowChip\(t, `hg-issues-close-\$\{number\}`, closing \? `Closing #\$\{number\}…` : armed \? `Confirm close #\$\{number\}` : `Close #\$\{number\}`, tip, armed, \(cx\) => this\.pressClose\(cx, number\)\)/);
 });
 
-test("main.js merges through gh on the repo's machine, once a second press confirms, and keeps a merged pull request out of a stale refresh (#51)", () => {
+test("main.js merges through the forge's CLI on the repo's machine, once a second press confirms, and keeps a merged pull request out of a stale refresh (#51)", () => {
   const main = readFileSync(new URL("../mods/herdr-github/main.js", import.meta.url), "utf8");
   const body = (head) => { const fn = main.slice(main.indexOf(head)); return fn.slice(0, fn.indexOf("\n  }\n")); };
   const press = body("  pressMerge(cx, number) {");
@@ -626,38 +635,146 @@ test("main.js merges through gh on the repo's machine, once a second press confi
   // The second press merges only what the first one asked about, in the same repo,
   // at the head the first press saw (#51).
   assert.match(press, /const armed = this\.armedFor\(number\);\s*if \(armed\) \{\s*this\.confirm = null;\s*(\/\/[^\n]*\n\s*)*return this\.merge\(cx, number, armed\.head\);\s*\}/);
-  assert.match(press, /this\.confirm = \{ number, root: this\.root, head: this\.prs\[index\]\.head \?\? null \};/);
+  assert.match(press, /this\.confirm = \{ kind: "merge", number, root: this\.root, head: this\.prs\[index\]\.head \?\? null, mark: this\.forge\.mark \};/);
   // The first press leaves the notice alone, so the list keeps its height and the
   // second press lands on Confirm merge; the key hints' line asks instead (#51).
-  const asks = press.slice(press.indexOf("const strategy = mergeStrategy(this.repo);"));
+  const asks = press.slice(press.indexOf("const method = this.forge.mergeMethod(this.repo);"));
   const [noStrategy, ask] = asks.split("} else {");
-  assert.match(noStrategy, /this\.notice = null;\s*this\.say\("error", noMerge\(number\)\);/);
+  assert.match(noStrategy, /this\.notice = null;\s*this\.say\("error", noMerge\(/);
   assert.doesNotMatch(ask, /this\.notice|this\.say\(/);
-  assert.doesNotMatch(press.slice(0, press.indexOf("const strategy")), /this\.notice|this\.say\(/);
+  assert.doesNotMatch(press.slice(0, press.indexOf("const method")), /this\.notice|this\.say\(/);
   assert.doesNotMatch(body("  cancelMerge(cx) {"), /this\.notice/);
-  assert.match(main, /const askingHint = \(number, strategy\) => `Press Confirm merge #\$\{number\} to merge it \(\$\{MERGE_NAMES\[strategy\] \?\? "\?"\}\) · any other key or click cancels`;/);
   const render = body("  render(cx) {");
-  assert.match(render, /const armed = !this\.menu && !st && this\.confirm \? this\.armedFor\(this\.confirm\.number\) : null;/);
-  assert.match(render, /\.child\(armed \? askingHint\(armed\.number, mergeStrategy\(this\.repo\)\) : focused \? hints : "Click here for keys"\)\);/);
-  assert.match(main, /armedFor\(number\) \{ return this\.confirm\?\.number === number && this\.confirm\.root === this\.root \? this\.confirm : null; \}/);
+  assert.match(render, /const armed = !this\.menu && !st && !help && this\.confirm && this\.confirm\.root === this\.root \? this\.confirm : null;/);
+  assert.match(render, /\.child\(armed \? askingHint\(armed, this\.forge\?\.mergeMethod\?\.\(this\.repo\), this\.mergeMode\(\)\) : focused \|\| help \? hints : "Click here for keys"\)\)\);/);
+  assert.match(main, /armedFor\(number\) \{ return this\.confirm\?\.kind === "merge" && this\.confirm\.number === number && this\.confirm\.root === this\.root \? this\.confirm : null; \}/);
   assert.match(body("  mergeChip(t, number) {"), /const armed = Boolean\(this\.armedFor\(number\)\)/);
   const merge = body("  merge(cx, number, head) {");
-  assert.match(merge, /const args = mergeArgs\(number, strategy, head\);\s*this\.acting = true;/);
+  // By the forge's own rules (gh, or glab on GitLab), in the merge mode read now.
+  assert.match(merge, /const mode = this\.mergeMode\(\), listed = \{ \.\.\.pr, head \};\s*const args = forge\.mergeArgs\(number, repo, head, mode\);\s*this\.acting = true;\s*this\.merging = \{ root, number \};/);
   assert.doesNotMatch(merge, /pr\.head/);
-  assert.match(merge, /r = await exec\("gh", args, \{ cwd: root, on \}\);/);
-  assert.match(merge, /catch \(e\) \{ return this\.say\("error", `Can't merge #\$\{number\}: \$\{cantRun\("gh", e\)\}`\); \}/);
-  assert.match(merge, /this\.merges\.add\(root, number\);/);
-  assert.match(merge, /this\.acting = false;\s*if \(merged\) this\.refresh\(cx, false, true\);/);
-  // The refresh drops what was merged since it began, before the lists are taken.
+  assert.match(merge, /exec\(forge\.cli, a, \{ cwd: root, on \}\)\.catch\(\(e\) => \(\{ code: -1, stdout: "", stderr: cantRun\(forge\.cli, e\) \}\)\)/);
+  // Only a pull request the forge says is merged leaves the list.
+  assert.match(merge, /const view = await sh\(forge\.viewArgs\(number\)\);/);
+  assert.match(merge, /merged = forge\.merged\(JSON\.parse\(view\.stdout\)\)/);
+  assert.match(merge, /if \(merged === true\) \{\s*(\/\/[^\n]*\n\s*)*this\.merges\.add\(root, number\);/);
+  assert.match(merge, /else if \(merged === false\) this\.say\("ok", `\$\{ref\} will merge when its checks pass or the queue reaches it`\);/);
+  // In the merge mode that deletes, the branch goes and the checkout is tidied, with
+  // git asking no password.
+  assert.match(merge, /if \(mode === "delete"\) \{\s*const branch = await deleteBranch\(forge, sh, ref, repo, listed,/);
+  assert.match(merge, /exec\("env", \["GIT_TERMINAL_PROMPT=0", "git", \.\.\.a\], \{ cwd: root, on, timeout: 60000 \}\)/);
+  assert.match(merge, /mergedNotice\(branch, await localCleanup\(git, repo, listed\)\)/);
+  assert.match(merge, /this\.acting = false;\s*this\.merging = null;\s*if \(done\) this\.refresh\(cx, false, true\);/);
+  // The refresh drops what was merged or closed since it began, before the lists are taken.
   const refresh = body("  refresh(cx, fromRender = false, force = false) {");
-  assert.match(refresh, /if \(n === null\) return;\n(\s*\/\/[^\n]*\n)*\s*const began = this\.merges\.begin\(\);/);
-  assert.match(refresh, /if \(found\.fetched\) found\.prs = this\.merges\.filter\(found\.prs, found\.root, began\);\s*Object\.assign\(this, found\);/);
-  // A move to another folder takes back a press that asked (#51).
-  assert.match(refresh, /if \(moved\) \{\s*(\/\/[^\n]*\n\s*)*Object\.assign\(this, \{ context, [^\n]*, confirm: null \}\);/);
+  assert.match(refresh, /if \(n === null\) return;\n(\s*\/\/[^\n]*\n)*\s*const began = this\.merges\.begin\(\), closeBegan = this\.closes\.begin\(\);/);
+  assert.match(refresh, /if \(found\.fetched\) \{\s*found\.prs = this\.merges\.filter\(found\.prs, found\.root, began\);\s*found\.issues = this\.closes\.filter\(found\.issues, found\.root, closeBegan\);/);
+  assert.ok(refresh.indexOf("this.closes.filter(") < refresh.indexOf("Object.assign(this, found);"));
+  // A move to another folder takes back a press that asked (#51), and leaves Auto-pilot.
+  assert.match(refresh, /if \(moved\) \{\s*(\/\/[^\n]*\n\s*)*this\.dropAutopilot\(\);\s*(\/\/[^\n]*\n\s*)*Object\.assign\(this, \{ context, [^\n]*, confirm: null \}\);/);
   // Any key, command or press elsewhere takes back a press that only asked.
   assert.match(main, /\.on_mouse_down\("left", \(_e, cx\) => \{ this\.handle\.focus\(\); this\.cancelMerge\(cx\); \}\)/);
   assert.match(body("  onKey(e, cx) {"), /this\.cancelMerge\(cx\);/);
   assert.match(main, /const c = await nextCommand\(\);\n(\s*\/\/[^\n]*\n)*\s*this\.cancelMerge\(cx\);/);
+});
+
+test("main.js closes an issue through the forge's CLI on a second press, and keeps it out of a stale refresh", () => {
+  const main = readFileSync(new URL("../mods/herdr-github/main.js", import.meta.url), "utf8");
+  const body = (head) => { const fn = main.slice(main.indexOf(head)); return fn.slice(0, fn.indexOf("\n  }\n")); };
+  const press = body("  pressClose(cx, number) {");
+  assert.match(press, /if \(this\.acting \|\| this\.menu\) return;/);
+  assert.match(press, /if \(this\.closeArmedFor\(number\)\) \{\s*this\.confirm = null;\s*return this\.closeIssue\(cx, number\);\s*\}/);
+  assert.match(press, /this\.confirm = \{ kind: "close", number, root: this\.root, head: null, mark: "#" \};/);
+  // The first press touches no notice: the key hints ask.
+  assert.doesNotMatch(press, /this\.notice|this\.say\(/);
+  assert.match(main, /closeArmedFor\(number\) \{ return this\.confirm\?\.kind === "close" && this\.confirm\.number === number && this\.confirm\.root === this\.root \? this\.confirm : null; \}/);
+  const close = body("  closeIssue(cx, number) {");
+  assert.match(close, /const args = forge\.closeArgs\(number\);\s*this\.acting = true;\s*this\.closing = \{ root, number \};\s*this\.say\("info", `Closing \$\{ref\}…`\);/);
+  assert.match(close, /r = await exec\(forge\.cli, args, \{ cwd: root, on \}\);/);
+  assert.match(close, /this\.closes\.add\(root, number\);/);
+  assert.match(close, /this\.closing = null;\s*if \(closed\) this\.refresh\(cx, false, true\);/);
+  // y answers the question; m and c ask about the selected row.
+  const key = body("  onKey(e, cx) {");
+  assert.match(key, /if \(k === "y" && this\.confirm\) \{\s*const c = this\.confirm;\s*if \(c\.kind === "close"\) this\.pressClose\(cx, c\.number\); else this\.pressMerge\(cx, c\.number\);/);
+  assert.ok(key.indexOf('k === "y" && this.confirm') < key.indexOf("this.cancelMerge(cx);"), "y is read before any key takes the question back");
+  assert.match(key, /else if \(k === "m"\) \{ const p = this\.view === "prs" \? this\.selected\(\) : null; if \(p\) this\.pressMerge\(cx, p\.number\); \}/);
+  assert.match(key, /else if \(k === "c"\) \{ const i = this\.view === "issues" && !ap \? this\.selected\(\) : null; if \(i\) this\.pressClose\(cx, i\.number\); \}/);
+});
+
+test("main.js keeps the merge mode in its own storage, Delete the branch by default", () => {
+  const main = readFileSync(new URL("../mods/herdr-github/main.js", import.meta.url), "utf8");
+  assert.match(main, /mergeMode\(\) \{ return parseMergeMode\(localStorage\.getItem\("merge"\)\); \}/);
+  assert.match(main, /localStorage\.setItem\("merge", next\);/);
+  assert.match(main, /const TABS = \["Profiles", "Buttons", "Merging"\];/);
+  assert.match(main, /\["delete", "keep"\]\.map\(\(v\) => this\.chip\(t, `hg-merge-\$\{v\}`, MERGE_MODES\[v\], mode === v,/);
+});
+
+test("main.js runs Auto-pilot on the checked issues, in the list's order, with the profile Resolve starts", () => {
+  const main = readFileSync(new URL("../mods/herdr-github/main.js", import.meta.url), "utf8");
+  const body = (head) => { const fn = main.slice(main.indexOf(head)); return fn.slice(0, fn.indexOf("\n  }\n")); };
+  assert.match(main, /autopilotOffered\(\) \{ return this\.view === "issues" && this\.forge\?\.id === "github"; \}/);
+  assert.match(body("  checked() {"), /checkedNumbers\(this\.issues, this\.autopilot\.checked\)/);
+  const start = body("  startAutopilot(cx) {");
+  assert.match(start, /const numbers = this\.checked\(\);\s*if \(!numbers\.length \|\| this\.acting \|\| this\.menu\) return;/);
+  assert.match(start, /profileChoices\(store, "resolve"\)/);
+  assert.match(start, /resolvePrompt\(store, "autopilot"\)/);
+  // Leaving it when it started, and on another list or repo, saying how many were unchecked.
+  assert.match(body("  async start(action, profile, template, cx) {"), /if \(started && action\.numbers\) this\.leaveAutopilot\(\);/);
+  assert.match(body("  pick(view, cx) {"), /if \(view !== "issues"\) this\.dropAutopilot\(\);/);
+  assert.match(body("  dropAutopilot() {"), /leftAutopilot\(this\.labelOf\("autopilot"\), n\)/);
+  // A prompt too long once its numbers are in is refused before anything runs.
+  const launch = main.slice(main.indexOf("  async launch("), main.indexOf("  async deliver("));
+  assert.match(launch, /autopilotTooLong\(custom, action\.numbers, PROMPT_LABELS\.autopilot, PROMPT_MAX\)/);
+  assert.ok(launch.indexOf("autopilotTooLong(") < launch.indexOf('run("terminal.open"'));
+  // Its pane is named as the terminal panel names it.
+  assert.match(launch, /run\("pane\.rename", \{ pane: pane\.pane, name: paneLabel\(action\) \}\)/);
+  // p, enter, space and x; the command; the header's ☑.
+  const key = body("  onKey(e, cx) {");
+  assert.match(key, /else if \(ap && k === "enter"\) this\.startAutopilot\(cx\);/);
+  assert.match(key, /else if \(ap && \(k === "space" \|\| k === "x"\)\) this\.toggleCheck\(this\.sel\.issues, cx\);/);
+  assert.match(key, /else if \(k === "p"\) this\.toggleAutopilot\(cx\);/);
+  assert.match(main, /else if \(c === "autopilot"\)/);
+  assert.match(main, /this\.chip\(t, "hg-autopilot", wide \? `☑ \$\{this\.labelOf\("autopilot"\)\}` : "☑", ap,/);
+});
+
+test("main.js shows GitHub's status for a github.com repo, read at most once a minute and never while checked", () => {
+  const main = readFileSync(new URL("../mods/herdr-github/main.js", import.meta.url), "utf8");
+  const body = (head) => { const fn = main.slice(main.indexOf(head)); return fn.slice(0, fn.indexOf("\n  }\n")); };
+  const poll = body("  pollStatus(cx) {");
+  assert.match(poll, /if \(checking\(\) \|\| this\.statusing \|\| this\.settings \|\| !this\.visible\(\) \|\| !onGitHubCom\(this\.host, this\.repo\?\.url\) \|\| !statusDue\(this\.status, Date\.now\(\)\)\) return;/);
+  assert.match(poll, /Promise\.race\(\[this\.readStatus\(\)\.catch\(\(\) => null\), cx\.sleep\(STATUS_TIMEOUT\)\.then\(\(\) => null\)\]\)/);
+  assert.match(poll, /let state = "unknown";/);
+  const read = body("  async readStatus() {");
+  assert.match(read, /if \(typeof fetch === "function"\)/);
+  assert.match(read, /exec\("curl", \["-fsS", "--max-time"/);
+  // A fetch that can't reach it falls back to curl, rather than the status staying unknown.
+  assert.match(read, /try \{\s*const r = await fetch\(STATUS_URL\);\s*return r\.ok \? await r\.json\(\) : null;\s*\} catch \{\}/);
+  // ? opens the key list from the profile menu too.
+  assert.match(body("  menuKey(k, cx, m2 = {}) {"), /if \(k === "\?" \|\| \(k === "\/" && m2\.shift\)\) this\.help = "menu";/);
+});
+
+test("main.js keeps what it doesn't show of a profile when it saves one: args and the mcc profile", () => {
+  const main = readFileSync(new URL("../mods/herdr-github/main.js", import.meta.url), "utf8");
+  const body = (head) => { const fn = main.slice(main.indexOf(head)); return fn.slice(0, fn.indexOf("\n  }\n")); };
+  const save = body("  saveForm(cx) {");
+  assert.match(save, /const args = f\.args\.split\(\/\\s\+\/\)\.filter\(Boolean\);/);
+  assert.match(save, /validateArgs\(args\)/);
+  assert.match(save, /const profile = \{ id: f\.id\.trim\(\), name: f\.name\.trim\(\), harness: f\.harness, mccProfile: f\.mccProfile, model: f\.model\.trim\(\), thinking: f\.thinking, \.\.\.\(args\.length \? \{ args \} : \{\}\) \};/);
+  assert.match(save, /this\.change\(\(store\) => upsertProfile\(store, profile, f\.prev\)/);
+  // Another harness leaves the mcc profile behind.
+  assert.match(body("  pickChoice(key, value, cx) {"), /if \(f\.harness !== "mcc"\) f\.mccProfile = "";/);
+  // A button's label and prompt go in one write, built from the store it is handed.
+  assert.match(body("  saveButton(action, cx) {"), /this\.change\(\(s\) => changed\.reduce\(\(store, f\) => f\.set\(store, action, typed\[f\.key\]\), s\)/);
+  // The import builds its profiles from the store the write is handed too.
+  assert.match(body("  importSelected(cx) {"), /this\.change\(\(s\) => build\(s\)\.store, info, cx,/);
+  // Test runs buildCheck's steps on the space's machine with a 15 s timeout.
+  const test = body("  testForm(cx) {");
+  assert.match(test, /check = buildCheck\(profile\)/);
+  assert.match(test, /r = await exec\(check\.bin, step\.args, \{ cwd, on, timeout: TEST_MS \}\);/);
+  assert.match(main, /const TEST_MS = 15000;/);
+  // A launch looks for an imported profile's skills in its own mcc profile.
+  assert.match(main, /exec\("mcc", \["env", "-q", "--shell", "bash", \.\.\.\(profile\.mccProfile \? \[profile\.mccProfile\] : \[\]\)\], \{ cwd: root, on, timeout: 10000 \}\)/);
+  assert.match(main, /const COMMANDS = \{ vibe: "vibe", devin: "devin", opencode: "opencode" \};/);
 });
 
 test("main.js offers each harness's models as a chip row, with an add box, Add and Remove that save through change (#54)", () => {
@@ -667,7 +784,7 @@ test("main.js offers each harness's models as a chip row, with an add box, Add a
   const imports = /import \{([^}]*)\} from "\.\/profiles\.js"/.exec(main)[1].split(",").map((n) => n.trim());
   for (const n of ["takesModel", "isCustomModel", "modelChoices", "modelKeep", "stepChoice", "addCustomModel", "removeCustomModel"]) assert.ok(imports.includes(n), n);
   // Model is a choice now, not a text field.
-  assert.match(main, /const TEXT_FIELDS = \["name", "id"\];/);
+  assert.match(main, /const TEXT_FIELDS = \["name", "id", "args"\];/);
   assert.doesNotMatch(main, /this\.field\(t, "model"/);
   assert.match(body("  profileForm(t) {"), /\.child\(this\.modelField\(t\)\)/);
   // Its choices: the harness's, yours, and the edited profile's own, in a chip row
@@ -694,7 +811,7 @@ test("main.js offers each harness's models as a chip row, with an add box, Add a
   assert.match(body("  stepChoice(by, cx) {"), /key === "model" \? this\.modelValues\(f\)/);
   // The add box's enter adds, and its esc goes back to the form, not the list.
   assert.match(main, /this\.modelInput\.on\("submit", \(_e, cx\) => this\.addOwnModel\(cx\)\);/);
-  assert.match(body("  settingsKey(k, m, cx) {"), /if \(k === "escape" && st\.mode === "edit" && this\.inputFocus === "add-model"\)/);
+  assert.match(body("  settingsKey(k, m, cx) {"), /if \(k === "escape" && typing && \(st\.mode !== "edit" \|\| this\.inputFocus === "add-model"\)\)/);
   // Its key hints say so while it has the keys, as the terminal's do, before the form's own.
   const hints = /const hints = [\s\S]*?;\n/.exec(body("  render(cx) {"))[0];
   assert.match(hints, /st\.mode === "edit" && this\.inputFocus === "add-model" \? "↑↓ field · type the model · ⏎ add · esc to Model"/);
@@ -708,4 +825,300 @@ test("main.js offers each harness's models as a chip row, with an add box, Add a
   const form = body("  profileForm(t) {");
   assert.match(form, /this\.choices\(t, "Harness", "harness", HARNESSES, \(h\) => HARNESS_NAMES\[h\]\)\)/);
   assert.match(form, /this\.choices\(t, "Thinking \(optional\)", "thinking", levels, \(v\) => v \|\| "harness default"\)/);
+});
+
+// ── The rules the app took from the terminal panel (rex-github parity) ─────────
+
+test("FORGES: GitHub's repo and pull requests carry what a merge's branch deletion needs; GitLab's merge request its head", () => {
+  assert.deepEqual(F.FORGES.github.repo({ nameWithOwner: "o/p", url: "u", squashMergeAllowed: true, deleteBranchOnMerge: true, defaultBranchRef: { name: "main" } }),
+    { name: "o/p", url: "u", merges: { squash: true, merge: undefined, rebase: undefined }, autoDelete: true, defaultBranch: "main" });
+  assert.equal(F.FORGES.github.repo({ defaultBranchRef: null }).defaultBranch, null);
+  assert.ok(F.FORGES.github.prArgs.at(-1).split(",").includes("isCrossRepository"));
+  assert.ok(F.FORGES.github.prArgs.at(-1).split(",").includes("baseRefName"));
+  const pr = F.FORGES.github.toPr({ number: 3, title: "t", isCrossRepository: false, baseRefName: "main", headRefName: "b" });
+  assert.equal(pr.cross, false);
+  assert.equal(pr.base, "main");
+  assert.equal(F.FORGES.github.toPr({ number: 3, title: "t" }).cross, null);
+  assert.equal(F.FORGES.gitlab.toPr({ iid: 3, title: "t", sha: "f".repeat(40) }).head, "f".repeat(40));
+  // Merging, closing and asking what became of a merge, by the number alone.
+  const head = "a".repeat(40), repo = { merges: { rebase: true } };
+  assert.deepEqual(F.FORGES.github.mergeArgs(3, repo, head), ["pr", "merge", "3", "--rebase", "--match-head-commit", head]);
+  assert.equal(F.FORGES.github.mergeMethod(repo), "rebase");
+  assert.equal(F.FORGES.github.mergeMethod({}), null);
+  assert.deepEqual(F.FORGES.github.viewArgs(3), ["pr", "view", "3", "--json", "state"]);
+  assert.deepEqual(F.FORGES.gitlab.viewArgs(3), ["mr", "view", "3", "--output", "json"]);
+  assert.deepEqual(F.FORGES.github.closeArgs(12), ["issue", "close", "12"]);
+  assert.deepEqual(F.FORGES.gitlab.closeArgs(12), ["issue", "close", "12"]);
+  for (const f of [F.FORGES.github, F.FORGES.gitlab]) {
+    assert.throws(() => f.closeArgs("12; rm"));
+    assert.throws(() => f.viewArgs(0));
+  }
+  assert.equal(F.FORGES.github.merged({ state: "MERGED" }), true);
+  assert.equal(F.FORGES.github.merged({ state: "OPEN" }), false);
+  assert.equal(F.FORGES.github.merged({ state: "CLOSED" }), null);
+  assert.equal(F.FORGES.gitlab.merged({ state: "merged" }), true);
+  assert.equal(F.FORGES.gitlab.merged({ state: "opened" }), false);
+  assert.equal(F.FORGES.gitlab.merged(null), null);
+  assert.equal(F.FORGES.github.mark, "#");
+  assert.equal(F.FORGES.gitlab.mark, "!");
+  assert.equal(F.FORGES.gitlab.branchDelete, undefined, "GitLab deletes its own branch, with --remove-source-branch");
+});
+
+test("gitlabMergeArgs: --yes, the branch removed unless the mode keeps it, and the head when it's a commit", () => {
+  const head = "b".repeat(40);
+  assert.deepEqual(F.gitlabMergeArgs(4, head), ["mr", "merge", "4", "--yes", "--remove-source-branch", "--sha", head]);
+  assert.deepEqual(F.gitlabMergeArgs(4, null, "keep"), ["mr", "merge", "4", "--yes"]);
+  assert.deepEqual(F.gitlabMergeArgs(4, "not-a-sha", "delete"), ["mr", "merge", "4", "--yes", "--remove-source-branch"]);
+  assert.deepEqual(F.FORGES.gitlab.mergeArgs(4, null, head, "keep"), ["mr", "merge", "4", "--yes", "--sha", head]);
+  assert.throws(() => F.gitlabMergeArgs("4"));
+  assert.throws(() => F.gitlabMergeArgs(-1));
+});
+
+test("parseMergeMode: keep only when it says keep; anything else deletes", () => {
+  assert.equal(F.parseMergeMode("keep"), "keep");
+  assert.equal(F.parseMergeMode(" keep\n"), "keep");
+  for (const v of ["delete", "", null, undefined, "Keep", "kept", 1]) assert.equal(F.parseMergeMode(v), "delete");
+  assert.deepEqual(Object.keys(F.MERGE_MODES), ["delete", "keep"]);
+});
+
+test("isBranchName, isRepoName and hostOf: only what git, gh and a URL would take", () => {
+  for (const b of ["main", "feat/x", "fix-12", "a.b", "user/feat/deep"]) assert.ok(F.isBranchName(b), b);
+  for (const b of ["", "-x", "/x", "x/", "x.", "a..b", "a//b", "a@{1}", "@", "a b", "a~1", "a^", "a:b", "a?", "a*", "a[", "a\\b", ".x", "x/.y", "x.lock", "a/b.lock", "x".repeat(256), null, 3]) {
+    assert.equal(F.isBranchName(b), false, String(b));
+  }
+  assert.ok(F.isRepoName("o/p"));
+  assert.ok(F.isRepoName("my-org/my.repo_1"));
+  for (const n of ["o", "o/p/q", "./p", "o/..", "o p/x", "", null]) assert.equal(F.isRepoName(n), false, String(n));
+  assert.equal(F.hostOf("https://github.com/o/p"), "github.com");
+  assert.equal(F.hostOf("https://GHE.Example.com:8443/o/p"), "ghe.example.com:8443");
+  assert.equal(F.hostOf("https://user@github.com/o/p"), "github.com");
+  assert.equal(F.hostOf("http://h.example"), "h.example");
+  for (const u of ["git@github.com:o/p", "ssh://github.com/o/p", "https://-bad/o", "https:///o", "", null, "https://a b/c"]) assert.equal(F.hostOf(u), null, String(u));
+});
+
+test("branchDelete: only a merged branch of this repo, never a fork's, its base or the default, and not when GitHub deletes it", () => {
+  const repo = { name: "o/p", url: "https://github.com/o/p", autoDelete: false, defaultBranch: "main" };
+  const pr = { branch: "feat/a b%", cross: false, base: "main" };
+  assert.deepEqual(F.branchDelete(repo, { ...pr, branch: "feat/x" }), { args: ["api", "--hostname", "github.com", "-X", "DELETE", "repos/o/p/git/refs/heads/feat/x"] });
+  assert.deepEqual(F.branchDelete(repo, { ...pr, branch: "feat/é" }).args.at(-1), "repos/o/p/git/refs/heads/feat/%C3%A9");
+  assert.equal(F.branchDelete({ ...repo, autoDelete: true }, pr), null);
+  assert.deepEqual(F.branchDelete(repo, { ...pr, branch: "x", cross: true }), { kept: "it's in a fork" });
+  assert.deepEqual(F.branchDelete(repo, { ...pr, branch: "x", cross: null }), { kept: "gh didn't say whether it's in a fork" });
+  assert.deepEqual(F.branchDelete(repo, pr), { kept: "its name isn't one git takes" });
+  assert.deepEqual(F.branchDelete({ ...repo, defaultBranch: null }, { ...pr, branch: "x" }), { kept: "gh didn't say which branch is the default" });
+  assert.deepEqual(F.branchDelete(repo, { ...pr, branch: "x", base: null }), { kept: "gh didn't say which branch is the default" });
+  assert.deepEqual(F.branchDelete(repo, { ...pr, branch: "main", base: "dev" }), { kept: "it's the branch it merged into, or the default one" });
+  assert.deepEqual(F.branchDelete(repo, { ...pr, branch: "dev", base: "dev" }), { kept: "it's the branch it merged into, or the default one" });
+  assert.deepEqual(F.branchDelete({ ...repo, name: "o/p/q" }, { ...pr, branch: "x" }), { kept: "the repo's name or host can't be read" });
+  assert.deepEqual(F.branchDelete({ ...repo, url: "git@github.com:o/p" }, { ...pr, branch: "x" }), { kept: "the repo's name or host can't be read" });
+  // GitHub Enterprise: its own host.
+  assert.equal(F.branchDelete({ ...repo, url: "https://ghe.example.com/o/p" }, { ...pr, branch: "x" }).args[2], "ghe.example.com");
+});
+
+test("panel.js's copy of the branch, merge and close rules is forge.js's", () => {
+  const panel = createRequire(import.meta.url)("../panel.js");
+  const repo = { name: "o/p", url: "https://github.com/o/p", autoDelete: false, defaultBranch: "main" };
+  for (const pr of [{ branch: "x", cross: false, base: "main" }, { branch: "x", cross: true, base: "main" }, { branch: "main", cross: false, base: "main" }, { branch: "-x", cross: false, base: "main" }, { branch: "x", cross: null, base: "main" }]) {
+    assert.deepEqual(panel.branchDelete(repo, pr), F.branchDelete(repo, pr));
+    assert.deepEqual(panel.branchDelete({ ...repo, autoDelete: true }, pr), F.branchDelete({ ...repo, autoDelete: true }, pr));
+  }
+  const head = "c".repeat(40);
+  for (const mode of ["delete", "keep"]) assert.deepEqual(panel.FORGES.gitlab.mergeArgs(7, null, head, mode), F.FORGES.gitlab.mergeArgs(7, null, head, mode));
+  for (const id of ["github", "gitlab"]) {
+    assert.deepEqual(panel.FORGES[id].viewArgs(7), F.FORGES[id].viewArgs(7));
+    assert.deepEqual(panel.FORGES[id].closeArgs(7), F.FORGES[id].closeArgs(7));
+    for (const state of ["MERGED", "OPEN", "merged", "opened", "closed"]) assert.equal(panel.FORGES[id].merged({ state }), F.FORGES[id].merged({ state }));
+    assert.equal(panel.FORGES[id].mark, F.FORGES[id].mark);
+  }
+  const r = { nameWithOwner: "o/p", url: "u", squashMergeAllowed: true, deleteBranchOnMerge: true, defaultBranchRef: { name: "trunk" } };
+  assert.deepEqual(panel.FORGES.github.repo(r), F.FORGES.github.repo(r));
+  const p = { number: 1, title: "t", body: "b", isCrossRepository: false, baseRefName: "main", headRefName: "x", headRefOid: head, updatedAt: "2026-01-01T00:00:00Z", url: "u" };
+  assert.deepEqual(panel.FORGES.github.toPr(p), F.FORGES.github.toPr(p));
+  const m = { iid: 2, title: "t", description: "d", source_branch: "x", sha: head, updated_at: "2026-01-01T00:00:00Z", web_url: "u" };
+  assert.deepEqual(panel.FORGES.gitlab.toPr(m), F.FORGES.gitlab.toPr(m));
+  for (const a of [{ key: "resolve", number: 12 }, { key: "autopilot", numbers: [3] }, { key: "autopilot", numbers: [3, 4, 5] }, { key: "autopilot", numbers: [3, 4, 5, 6, 7] }]) {
+    assert.equal(panel.paneLabel(a), F.paneLabel(a));
+  }
+  for (const [kind, skill, action, template] of [["mcc", "idd:auto-pilot", { numbers: [12, 15] }, null], ["codex", "auto-pilot", { numbers: [1] }, null], ["pi", null, { numbers: [1, 2] }, "go {numbers}"], ["claude", "issue-resolver", { number: 7, noun: "issue" }, null], ["claude", null, { number: 7 }, "fix {number}"]]) {
+    assert.equal(panel.promptFor(kind, skill, action, template), F.promptFor(kind, skill, action, template));
+  }
+});
+
+test("deleteBranch: deletes the merged branch on the forge and says how it went; a branch already gone counts as deleted", async () => {
+  const repo = { name: "o/p", url: "https://github.com/o/p", autoDelete: false, defaultBranch: "main" };
+  const pr = { branch: "feat/x", cross: false, base: "main" };
+  const calls = [], said = [];
+  const sh = (answer) => async (args) => { calls.push(args); return answer; };
+  assert.deepEqual(await F.deleteBranch(F.FORGES.github, sh({ code: 0, stdout: "", stderr: "" }), "#4", repo, pr, (t) => said.push(t)), ["ok", "Merged #4 and deleted its branch feat/x"]);
+  assert.deepEqual(calls[0], ["api", "--hostname", "github.com", "-X", "DELETE", "repos/o/p/git/refs/heads/feat/x"]);
+  assert.deepEqual(said, ["Merged #4; deleting its branch feat/x…"]);
+  assert.deepEqual(await F.deleteBranch(F.FORGES.github, sh({ code: 1, stdout: "", stderr: "HTTP 422: Reference does not exist" }), "#4", repo, pr), ["ok", "Merged #4; its branch feat/x was already deleted"]);
+  assert.deepEqual(await F.deleteBranch(F.FORGES.github, sh({ code: 1, stdout: "", stderr: "HTTP 403: forbidden\nmore" }), "#4", repo, pr), ["error", "Merged #4, but couldn't delete its branch feat/x: HTTP 403: forbidden"]);
+  // Nothing runs when it stays, when the repo deletes it, or on GitLab.
+  calls.length = 0;
+  assert.deepEqual(await F.deleteBranch(F.FORGES.github, sh(null), "#4", repo, { ...pr, cross: true }), ["ok", "Merged #4 and kept its branch feat/x: it's in a fork"]);
+  assert.deepEqual(await F.deleteBranch(F.FORGES.github, sh(null), "#4", { ...repo, autoDelete: true }, pr), ["ok", "Merged #4"]);
+  assert.deepEqual(await F.deleteBranch(F.FORGES.gitlab, sh(null), "!4", {}, pr), ["ok", "Merged !4"]);
+  assert.equal(calls.length, 0);
+});
+
+// A git that answers from a table: "branch --show-current" → { code, stdout, stderr }.
+function fakeGit(table) {
+  const calls = [];
+  const git = async (args) => {
+    const key = args.join(" ");
+    calls.push(key);
+    const hit = table[key] ?? Object.entries(table).find(([k]) => key.startsWith(k))?.[1];
+    if (hit instanceof Error) throw hit;
+    return { code: 0, stdout: "", stderr: "", ...hit };
+  };
+  return { git, calls };
+}
+
+test("localCleanup: on the merged branch and clean, back to the default branch, pulled, and the local copy deleted while its tip merged", async () => {
+  const head = "d".repeat(40), repo = { defaultBranch: "main" }, pr = { branch: "feat/x", base: "main", head };
+  // Checked out on the merged branch: switched, pulled, and the copy deleted only once it isn't checked out.
+  let g = fakeGit({ "branch --show-current": { stdout: "feat/x\n" }, "rev-parse": { stdout: head + "\n" } });
+  assert.deepEqual(await F.localCleanup(g.git, repo, pr), [{ text: "switched to main", failed: false }, { text: "pulled main", failed: false }, { text: "deleted the local feat/x", failed: false }]);
+  assert.deepEqual(g.calls, ["branch --show-current", "status --porcelain", "switch main", "pull --ff-only --prune", "rev-parse --verify --quiet refs/heads/feat/x", "branch -D -- feat/x"]);
+  // Uncommitted changes: it stays, and only the deleted branches are pruned.
+  g = fakeGit({ "branch --show-current": { stdout: "feat/x" }, "status --porcelain": { stdout: " M a.js\n" } });
+  assert.deepEqual(await F.localCleanup(g.git, repo, pr), [{ text: "stayed on feat/x: it has uncommitted changes", failed: false }]);
+  assert.deepEqual(g.calls, ["branch --show-current", "status --porcelain", "fetch --prune"]);
+  // On another branch: fetch --prune, and a copy whose tip moved since is kept.
+  g = fakeGit({ "branch --show-current": { stdout: "other" }, "rev-parse": { stdout: "e".repeat(40) } });
+  assert.deepEqual(await F.localCleanup(g.git, repo, pr), [{ text: "kept the local feat/x: its tip isn't the commit that merged", failed: false }]);
+  assert.deepEqual(g.calls, ["branch --show-current", "fetch --prune", "rev-parse --verify --quiet refs/heads/feat/x"]);
+  // No local copy: nothing to delete.
+  g = fakeGit({ "branch --show-current": { stdout: "main" }, "rev-parse": { code: 1 } });
+  assert.deepEqual(await F.localCleanup(g.git, repo, pr), [{ text: "pulled main", failed: false }]);
+});
+
+test("localCleanup: says which step failed with git's reason, never touches the default branch, and does nothing it can't check", async () => {
+  const head = "d".repeat(40), pr = { branch: "feat/x", base: "main", head };
+  let g = fakeGit({ "branch --show-current": { stdout: "feat/x" }, "switch": { code: 1, stderr: "hint: x\nerror: Your local changes would be overwritten\n" } });
+  const steps = await F.localCleanup(g.git, { defaultBranch: "main" }, pr);
+  assert.deepEqual(steps[0], { text: "couldn't switch to main: error: Your local changes would be overwritten", failed: true });
+  assert.equal(g.calls.includes("branch -D -- feat/x"), false, "a branch still checked out is never deleted");
+  g = fakeGit({ "branch --show-current": { stdout: "main" }, "pull": { code: 1, stderr: "From github.com:o/p\nfatal: Not possible to fast-forward, aborting.\n" }, "rev-parse": { code: 1 } });
+  assert.deepEqual(await F.localCleanup(g.git, { defaultBranch: "main" }, pr), [{ text: "couldn't pull main: fatal: Not possible to fast-forward, aborting.", failed: true }]);
+  // The default branch isn't known (GitLab): it stays, prunes, and deletes no local branch.
+  g = fakeGit({ "branch --show-current": { stdout: "feat/x" } });
+  assert.deepEqual(await F.localCleanup(g.git, { defaultBranch: null }, pr), [{ text: "stayed on feat/x: the default branch isn't known", failed: false }]);
+  assert.deepEqual(g.calls, ["branch --show-current", "fetch --prune"]);
+  // The branch it merged into, the default one, or a name git doesn't take: nothing runs.
+  for (const p of [{ ...pr, branch: "main" }, { ...pr, branch: "dev", base: "dev" }, { ...pr, branch: "-rf" }]) {
+    g = fakeGit({});
+    assert.deepEqual(await F.localCleanup(g.git, { defaultBranch: "main" }, p), []);
+    assert.deepEqual(g.calls, []);
+  }
+  // git that can't start, or a checkout it can't read.
+  g = fakeGit({ "branch --show-current": new Error("spawn git ENOENT") });
+  assert.deepEqual(await F.localCleanup(g.git, { defaultBranch: "main" }, pr), [{ text: "couldn't read the checkout: git isn't installed", failed: true }]);
+  // A failed step makes the merge's notice an error, the merge still said first.
+  assert.deepEqual(F.mergedNotice(["ok", "Merged #4 and deleted its branch x"], [{ text: "switched to main", failed: false }, { text: "couldn't pull main: fatal: x", failed: true }]),
+    ["error", "Merged #4 and deleted its branch x; switched to main; couldn't pull main: fatal: x"]);
+  assert.deepEqual(F.mergedNotice(["ok", "Merged #4"], []), ["ok", "Merged #4"]);
+  assert.deepEqual(F.mergedNotice(["error", "Merged #4, but"], [{ text: "pulled main", failed: false }]), ["error", "Merged #4, but; pulled main"]);
+});
+
+test("askingHint: the key hints' line asks for the second press, naming the method and what becomes of the branch", () => {
+  assert.equal(F.askingHint({ kind: "merge", number: 4, mark: "#" }, "squash", "delete"), "Press Confirm merge #4 or y to merge it (squash, then delete its branch) · any other key or click cancels");
+  assert.equal(F.askingHint({ kind: "merge", number: 3, mark: "!" }, "the project's merge method", "keep"), "Press Confirm merge !3 or y to merge it (the project's merge method, keeping its branch) · any other key or click cancels");
+  assert.equal(F.askingHint({ kind: "close", number: 12 }, null, "delete"), "Press Confirm close #12 or y to close it · any other key or click cancels");
+});
+
+test("Auto-pilot: the checked issues in the list's order, the ones gone unchecked, and how notices and panes name them", () => {
+  const issues = [{ number: 15 }, { number: 3 }, { number: 12 }, { number: "x" }];
+  assert.deepEqual(F.checkedNumbers(issues, new Set([12, 15, 99])), [15, 12]);
+  assert.deepEqual(F.checkedNumbers(issues, new Set()), []);
+  assert.deepEqual(F.checkedNumbers(null, new Set([1])), []);
+  const checked = new Set([3, 12, 99]);
+  assert.equal(F.pruneChecked(checked, issues), 1);
+  assert.deepEqual([...checked], [3, 12]);
+  assert.equal(F.issueList([7]), "issue #7");
+  assert.equal(F.issueList([1, 2, 3, 4]), "issues #1, #2, #3, #4");
+  assert.equal(F.issueList([1, 2, 3, 4, 5]), "issues #1, #2, #3 and 2 more");
+  assert.equal(F.paneLabel({ key: "resolve", number: 12 }), "resolve-12");
+  assert.equal(F.paneLabel({ key: "autopilot", numbers: [12, 15] }), "autopilot-12-15");
+  assert.equal(F.paneLabel({ key: "autopilot", numbers: [12, 15, 16, 17] }), "autopilot-12+3");
+  assert.equal(F.leftAutopilot("Auto-pilot", 0), null);
+  assert.equal(F.leftAutopilot("Batch", 1), "Left Batch: 1 checked issue unchecked.");
+  assert.equal(F.leftAutopilot("Auto-pilot", 3), "Left Auto-pilot: 3 checked issues unchecked.");
+  assert.equal(F.autopilotTooLong("x".repeat(500), [1], "Auto-pilot prompt", 500), null);
+  assert.equal(F.autopilotTooLong("x".repeat(501), [1, 2], "Auto-pilot prompt", 500), "The Auto-pilot prompt is 501 characters with 2 issues in it, more than 500: check fewer issues, or shorten it");
+  assert.deepEqual(F.AUTOPILOT, { label: "Auto-pilot", key: "autopilot", verb: "auto-pilot", skill: "auto-pilot", noun: "issues", button: "Start", profiles: "Resolve" });
+});
+
+test("promptFor: Auto-pilot's skill takes --issues 12,15, or your prompt its {numbers}; a custom prompt its {number}", () => {
+  assert.equal(F.promptFor("mcc", "idd:auto-pilot", { numbers: [12, 15] }), "/idd:auto-pilot --issues 12,15");
+  assert.equal(F.promptFor("claude", "auto-pilot", { numbers: [3] }), "/auto-pilot --issues 3");
+  assert.equal(F.promptFor("devin", "auto-pilot", { numbers: [12, 15] }), "Use the auto-pilot skill with --issues 12,15.");
+  assert.equal(F.promptFor("codex", null, { numbers: [1, 2] }, "Work on {numbers}, then {numbers}"), "Work on 1,2, then 1,2");
+  assert.equal(F.promptFor("pi", null, { number: 9, noun: "issue" }, "Fix #{number} now"), "Fix #9 now");
+  assert.throws(() => F.promptFor("mcc", "auto-pilot", { numbers: [] }));
+  assert.throws(() => F.promptFor("mcc", "auto-pilot", { numbers: [1, "2; x"] }));
+  assert.throws(() => F.promptFor("mcc", null, { number: 0 }, "x {number}"));
+});
+
+test("findSkill looks in Devin's own folders too", async () => {
+  for (const dir of ["/h/.config/devin/skills", "/h/.config/cognition/skills", "/h/.cognition/skills", "/repo/.cognition/skills", "/repo/.devin/skills"]) {
+    assert.equal(await F.findSkill("devin", "issue-resolver", "/repo", fakeIo({ [dir + "/issue-resolver/SKILL.md"]: "x" })), "issue-resolver", dir);
+  }
+  assert.equal(await F.findSkill("devin", "issue-resolver", "/repo", fakeIo({})), null);
+});
+
+test("GitHub's status: githubstatus.com's indicator, a mark of its own for each, for github.com only, read once a minute", () => {
+  assert.equal(F.statusState({ status: { indicator: "none" } }), "none");
+  assert.equal(F.statusState({ status: { indicator: "critical" } }), "critical");
+  for (const j of [null, {}, { status: {} }, { status: { indicator: "weird" } }, { status: { indicator: "__proto__" } }, { status: { indicator: 3 } }]) assert.equal(F.statusState(j), "unknown");
+  assert.deepEqual(Object.fromEntries(Object.entries(F.STATUS).map(([k, v]) => [k, v.mark])), { none: "●", minor: "▲", major: "✕", critical: "✕", maintenance: "◆", unknown: "?" });
+  assert.equal(F.STATUS.unknown.word, "Status unknown");
+  assert.equal(F.STATUS_URL, "https://www.githubstatus.com/api/v2/status.json");
+  assert.equal(F.STATUS_TIMEOUT, 10000);
+  assert.ok(F.onGitHubCom("github.com", null));
+  assert.ok(F.onGitHubCom("my-alias", "https://github.com/o/p"));
+  assert.equal(F.onGitHubCom("ghe.example.com", "https://ghe.example.com/o/p"), false);
+  assert.equal(F.onGitHubCom("gitlab.com", "https://gitlab.com/g/p"), false);
+  assert.equal(F.onGitHubCom(null, null), false);
+  assert.ok(F.statusDue(null, 0));
+  assert.equal(F.statusDue({ at: 1000 }, 1000 + F.STATUS_POLL - 1), false);
+  assert.ok(F.statusDue({ at: 1000 }, 1000 + F.STATUS_POLL));
+});
+
+test("listHints: a and what it acts on first, then p, ? keys, m merge or c close, and t with the interval in view at any width", () => {
+  const all = F.listHints({ action: { key: "resolve", number: 12 }, pilot: true, press: "c close #12", every: "1m" });
+  assert.equal(all, "a resolve #12 · ↑↓ select · ⏎ open · p auto-pilot · ⇥ switch · ? keys · c close #12 · s settings · r refresh · t interval: 1m · o repo · esc close");
+  const none = F.listHints({ every: "manual" });
+  assert.equal(none, "↑↓ select · ⏎ open · ⇥ switch · ? keys · s settings · r refresh · t interval: manual · o repo · esc close");
+  // Narrower, t's bare choice and ? keys move up until they show whole.
+  for (const room of [100, 60, 40, 20, 8]) {
+    const line = F.listHints({ action: { key: "review", number: 3 }, pilot: false, press: "m merge #3", every: "5m", room });
+    const shows = (hint) => [...line].length <= room || [...line.slice(0, line.indexOf(hint) + hint.length)].length < room;
+    assert.ok(line.includes("t 5m") || line.includes("t interval: 5m"), line);
+    if (room >= 20) assert.ok(shows("? keys") && (shows("t 5m") || shows("t interval: 5m")), `room ${room}: ${line}`);
+  }
+  assert.equal(F.autopilotHints(), F.AUTOPILOT_KEYS[0]);
+  assert.equal(F.autopilotHints(20), "⏎▶ · ␣☑ · esc✕ · ?");
+  assert.equal(F.autopilotHints(0), F.AUTOPILOT_KEYS.at(-1));
+});
+
+test("KEYMAP: each view's keys for the key list, no key twice in a view, and a title for each", () => {
+  for (const [mode, rows] of Object.entries(F.KEYMAP)) {
+    assert.ok(F.HELP_TITLES[mode], mode);
+    const keys = rows.flatMap(([k]) => k.split(" "));
+    assert.equal(new Set(keys).size, keys.length, `${mode}: ${keys.join(" ")}`);
+    for (const [k, does] of rows) assert.ok(k && does, mode);
+  }
+  for (const k of ["m", "c", "y", "p", "?", "a", "s", "r", "t", "o", "⏎"]) assert.ok(F.KEYMAP.main.some(([keys]) => keys.split(" ").includes(k)), k);
+});
+
+test("paneFor: the one pane showing a new terminal in its tab, by id with or without the machine prefix", () => {
+  const panes = [{ pane: "p1", terminal: "t1", tab: "a" }, { pane: "p2", terminal: "t2", tab: "a" }, { pane: "p3", terminal: "box/t9", tab: "box/b" }, { pane: "p4", terminal: null, mod: "herdr-github", tab: "a" }];
+  assert.equal(F.paneFor({ address: "t2" }, panes, "a").pane, "p2");
+  assert.equal(F.paneFor({ address: "box/t9" }, panes, "box/b").pane, "p3");
+  assert.equal(F.paneFor({ address: "t2" }, panes, "b"), null);
+  assert.equal(F.paneFor({ address: "t7" }, panes, "a"), null);
+  assert.equal(F.paneFor(null, panes, "a"), null);
+  assert.equal(F.paneFor({ address: "t1" }, [...panes, { pane: "p5", terminal: "t1", tab: "a" }], "a"), null, "never a guess");
 });
